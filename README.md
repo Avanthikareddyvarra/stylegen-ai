@@ -94,7 +94,9 @@ This repository includes a Render Blueprint (`render.yaml`) that builds the Vite
 
 The current frontend keeps image generation paused. ComfyUI is not hosted by this Blueprint and a Render service cannot reach ComfyUI on your laptop's `127.0.0.1`; image-generation routes should not be considered available in this deployment.
 
-The Gemini-backed API endpoints are publicly callable without sign-in or per-user rate limits. Before sharing the URL broadly, set appropriate API quotas/budget alerts in your Google AI provider account and add authentication/rate limiting if usage must be restricted. Render's filesystem is ephemeral, so files written to `backend/uploads` may not survive redeploys or restarts.
+The Gemini-backed API endpoints are publicly callable without sign-in. Render's filesystem is ephemeral, so files written to `backend/uploads` may not survive redeploys or restarts.
+
+The Gemini chat and analysis endpoints have a basic in-process throttle: 10 requests per client address per minute and 50 total AI requests per UTC day. These counters reset on service restart or redeploy and are not a guaranteed billing cap; configure provider-side quotas and budget alerts before sharing the app broadly. The public endpoints still do not require sign-in.
 
 ## Test
 

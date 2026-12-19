@@ -2,15 +2,22 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
+from starlette.middleware.base import RequestResponseEndpoint
+from starlette.requests import Request
+from starlette.responses import Response
 
 from app.core.config import settings
+from app.core.rate_limit import AIRequestLimiter
 from app.routers import analyze, chat, generation
 from app.routers.analyze import fabric_router
 from app.services.image_service import check_comfyui
 
 app = FastAPI(title=settings.app_name, version="0.1.0")
+ai_request_limiter = AIRequestLimiter()
+AI_LIMITED_PATHS = frozenset({"/api/analyze", "/api/chat", "/api/fabric/analyze"})
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[origin.strip() for origin in settings.cors_origins.split(",")],
@@ -18,6 +25,28 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def limit_ai_requests(
+    request: Request,
+    call_next: RequestResponseEndpoint,
+) -> Response:
+    if request.method == "POST" and request.url.path in AI_LIMITED_PATHS:
+        client_ip = request.client.host if request.client else "unknown"
+        allowed, limit_type, retry_after = ai_request_limiter.check(client_ip)
+        if not allowed:
+            if limit_type == "daily":
+                detail = "The shared AI request limit for today has been reached. Please try again tomorrow."
+            else:
+                detail = "Too many AI requests from this address. Please wait and try again."
+            return JSONResponse(
+                status_code=429,
+                content={"detail": detail},
+                headers={"Retry-After": str(retry_after)},
+            )
+    return await call_next(request)
+
 
 app.include_router(analyze.router)
 app.include_router(fabric_router)
